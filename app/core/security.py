@@ -15,6 +15,8 @@ _pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 @dataclass(frozen=True)
 class TokenPayload:
+    """Claims decodificadas de um JWT: subject e role."""
+
     sub: str
     role: str
 
