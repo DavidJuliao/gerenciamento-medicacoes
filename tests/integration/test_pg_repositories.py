@@ -30,10 +30,10 @@ async def session() -> AsyncSession:
 async def test_create_and_get_user_by_email(session: AsyncSession) -> None:
     repo = PgUserRepository(session)
 
-    created = await repo.create("int@b.com", "hash", Role.VIEWER)
-    await session.commit()
+    email = f"int-{uuid4()}@b.com"
+    created = await repo.create(email, "hash", Role.VIEWER)
 
-    fetched = await repo.get_by_email("int@b.com")
+    fetched = await repo.get_by_email(email)
     assert fetched is not None
     assert fetched.id == created.id
     assert fetched.role == Role.VIEWER
