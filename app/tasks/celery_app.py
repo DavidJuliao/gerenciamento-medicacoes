@@ -1,13 +1,20 @@
-"""Instância Celery configurada a partir das Settings."""
+"""Instância Celery configurada a partir do ambiente.
+
+Lê o broker/backend diretamente de ``REDIS_URL`` (sem chamar
+``get_settings()``) para que importar este módulo — e, por consequência,
+qualquer módulo que o importe transitivamente, como ``app.main`` — não exija
+validação completa de ``Settings`` (todas as variáveis de ambiente) apenas
+para montar a instância Celery.
+"""
+
+import os
 
 from celery import Celery  # type: ignore[import-untyped]
 
-from app.core.config import get_settings
-
-_settings = get_settings()
+_REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
 celery_app = Celery(
     "medicacoes",
-    broker=_settings.redis_url,
-    backend=_settings.redis_url,
+    broker=_REDIS_URL,
+    backend=_REDIS_URL,
 )
 celery_app.conf.task_default_queue = "default"
