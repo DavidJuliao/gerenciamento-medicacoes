@@ -1,8 +1,10 @@
 """Acesso síncrono a Postgres/Elasticsearch para o worker Celery."""
 
+from datetime import UTC, datetime
 from typing import Any
 
 from elasticsearch import Elasticsearch
+from elasticsearch import NotFoundError as EsNotFound
 from sqlalchemy import create_engine, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -11,6 +13,8 @@ from app.domain import Role
 from app.models.notification import NotificationModel
 from app.models.ticket import TicketModel
 from app.models.user import UserModel
+
+_MEDICATION_FIELDS = ("nome", "descricao", "laboratorio", "composicao")
 
 
 def build_sync_sessionmaker(settings: Settings) -> sessionmaker[Session]:
@@ -22,6 +26,63 @@ def build_sync_sessionmaker(settings: Settings) -> sessionmaker[Session]:
 def build_sync_es(settings: Settings) -> Elasticsearch:
     """Cria o cliente Elasticsearch síncrono para o worker."""
     return Elasticsearch(hosts=[settings.elasticsearch_url])
+
+
+class SyncMedicationRepository:
+    """Acesso síncrono a medicamentos no Elasticsearch, usado pelo worker.
+
+    Espelha o esquema de documento de ``EsMedicationRepository`` (mesmos
+    campos e timestamps ISO-8601 em UTC), para que ``_to_domain`` consiga
+    ler de volta o que o worker gravou.
+    """
+
+    def __init__(self, client: Elasticsearch, index: str) -> None:
+        self._client = client
+        self._index = index
+
+    def get(self, medication_id: str) -> dict[str, Any] | None:
+        try:
+            resp = self._client.get(index=self._index, id=medication_id)
+        except EsNotFound:
+            return None
+        return dict(resp["_source"])
+
+    def create(
+        self, medication_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Indexa um documento novo com ``created_at``/``updated_at`` = agora."""
+        now = datetime.now(UTC).isoformat()
+        document: dict[str, Any] = {
+            field: payload[field] for field in _MEDICATION_FIELDS
+        }
+        document["created_at"] = now
+        document["updated_at"] = now
+        self._client.index(index=self._index, id=medication_id, document=document)
+        return document
+
+    def update(
+        self, medication_id: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Reindexa preservando ``created_at`` e atualizando ``updated_at``."""
+        existing = self.get(medication_id)
+        created_at = (
+            existing["created_at"]
+            if existing is not None
+            else datetime.now(UTC).isoformat()
+        )
+        document: dict[str, Any] = {
+            field: payload[field] for field in _MEDICATION_FIELDS
+        }
+        document["created_at"] = created_at
+        document["updated_at"] = datetime.now(UTC).isoformat()
+        self._client.index(index=self._index, id=medication_id, document=document)
+        return document
+
+    def delete(self, medication_id: str) -> None:
+        try:
+            self._client.delete(index=self._index, id=medication_id)
+        except EsNotFound:
+            return
 
 
 class SyncTicketStore:

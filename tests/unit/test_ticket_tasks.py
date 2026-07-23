@@ -1,4 +1,6 @@
 # tests/unit/test_ticket_tasks.py
+from datetime import UTC, datetime
+
 from app.tasks.ticket_tasks import _apply_ticket, _notify_admins
 
 
@@ -20,16 +22,35 @@ class _FakeSyncTicketStore:
         self.status_updates.append(status)
 
 
-class _FakeEs:
+class _FakeMedicationWriter:
+    """Espelha o esquema de documento de SyncMedicationRepository."""
+
     def __init__(self) -> None:
-        self.indexed: list[str] = []
+        self.created: list[tuple[str, dict[str, object]]] = []
+        self.updated: list[tuple[str, dict[str, object]]] = []
         self.deleted: list[str] = []
 
-    def index(self, index: str, id: str, document: dict[str, object]) -> None:
-        self.indexed.append(id)
+    def create(
+        self, medication_id: str, payload: dict[str, object]
+    ) -> dict[str, object]:
+        now = datetime.now(UTC).isoformat()
+        document = {**payload, "created_at": now, "updated_at": now}
+        self.created.append((medication_id, document))
+        return document
 
-    def delete(self, index: str, id: str) -> None:
-        self.deleted.append(id)
+    def update(
+        self, medication_id: str, payload: dict[str, object]
+    ) -> dict[str, object]:
+        document = {
+            **payload,
+            "created_at": "2020-01-01T00:00:00+00:00",
+            "updated_at": datetime.now(UTC).isoformat(),
+        }
+        self.updated.append((medication_id, document))
+        return document
+
+    def delete(self, medication_id: str) -> None:
+        self.deleted.append(medication_id)
 
 
 def test_notify_admins_creates_one_notification_per_admin() -> None:
@@ -57,12 +78,41 @@ def test_apply_ticket_create_indexes_and_marks_applied() -> None:
             "status": "APPROVED",
         }
     )
-    es = _FakeEs()
+    meds = _FakeMedicationWriter()
 
-    _apply_ticket(store, es, "medications", "t1")
+    _apply_ticket(store, meds, "t1")
 
-    assert len(es.indexed) == 1
+    assert len(meds.created) == 1
     assert store.status_updates == ["APPLIED"]
+
+
+def test_apply_ticket_create_document_includes_timestamps() -> None:
+    """Regressão: o documento indexado precisa trazer created_at/updated_at,
+    senão EsMedicationRepository._to_domain estoura KeyError na leitura."""
+    store = _FakeSyncTicketStore(
+        {
+            "id": "t1",
+            "action": "CREATE",
+            "medication_id": None,
+            "payload": {
+                "nome": "Dipirona",
+                "descricao": "d",
+                "laboratorio": "l",
+                "composicao": "c",
+            },
+            "status": "APPROVED",
+        }
+    )
+    meds = _FakeMedicationWriter()
+
+    _apply_ticket(store, meds, "t1")
+
+    _, document = meds.created[0]
+    assert "created_at" in document
+    assert "updated_at" in document
+    # deve ser um ISO-8601 parseável, igual ao que EsMedicationRepository grava
+    datetime.fromisoformat(document["created_at"])
+    datetime.fromisoformat(document["updated_at"])
 
 
 def test_apply_ticket_delete_removes_and_marks_applied() -> None:
@@ -75,9 +125,9 @@ def test_apply_ticket_delete_removes_and_marks_applied() -> None:
             "status": "APPROVED",
         }
     )
-    es = _FakeEs()
+    meds = _FakeMedicationWriter()
 
-    _apply_ticket(store, es, "medications", "t1")
+    _apply_ticket(store, meds, "t1")
 
-    assert es.deleted == ["med-1"]
+    assert meds.deleted == ["med-1"]
     assert store.status_updates == ["APPLIED"]

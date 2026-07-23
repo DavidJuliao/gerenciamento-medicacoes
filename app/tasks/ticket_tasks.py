@@ -3,12 +3,11 @@
 import logging
 from typing import Protocol, cast
 
-from elasticsearch import Elasticsearch
-
 from app.core.config import get_settings
 from app.domain import TicketAction, TicketStatus
 from app.tasks.celery_app import celery_app
 from app.tasks.worker_data import (
+    SyncMedicationRepository,
     SyncTicketStore,
     build_sync_es,
     build_sync_sessionmaker,
@@ -26,9 +25,14 @@ class _TicketStore(Protocol):
     def set_status(self, ticket_id: str, status: str) -> None: ...
 
 
-class _EsClient(Protocol):
-    def index(self, index: str, id: str, document: dict[str, object]) -> None: ...
-    def delete(self, index: str, id: str) -> None: ...
+class _MedicationWriter(Protocol):
+    def create(
+        self, medication_id: str, payload: dict[str, object]
+    ) -> dict[str, object]: ...
+    def update(
+        self, medication_id: str, payload: dict[str, object]
+    ) -> dict[str, object]: ...
+    def delete(self, medication_id: str) -> None: ...
 
 
 def _notify_admins(store: _TicketStore, ticket_id: str) -> None:
@@ -43,9 +47,14 @@ def _notify_admins(store: _TicketStore, ticket_id: str) -> None:
 
 
 def _apply_ticket(
-    store: _TicketStore, es: _EsClient, index: str, ticket_id: str
+    store: _TicketStore, meds: _MedicationWriter, ticket_id: str
 ) -> None:
-    """Aplica no Elasticsearch a mudança de um chamado aprovado."""
+    """Aplica no Elasticsearch a mudança de um chamado aprovado.
+
+    Indexa o documento completo (com ``created_at``/``updated_at``), no
+    mesmo esquema que ``EsMedicationRepository`` grava, para que a leitura
+    via API (``_to_domain``) nunca encontre um documento incompleto.
+    """
     ticket = store.get_ticket(ticket_id)
     if ticket is None:
         logger.warning("chamado %s não encontrado ao aplicar", ticket_id)
@@ -53,11 +62,14 @@ def _apply_ticket(
     try:
         action = TicketAction(str(ticket["action"]))
         if action == TicketAction.DELETE:
-            es.delete(index=index, id=str(ticket["medication_id"]))
+            meds.delete(str(ticket["medication_id"]))
         else:
             doc_id = str(ticket["medication_id"] or ticket_id)
             payload = cast("dict[str, object]", ticket["payload"])
-            es.index(index=index, id=doc_id, document=dict(payload))
+            if action == TicketAction.CREATE:
+                meds.create(doc_id, payload)
+            else:
+                meds.update(doc_id, payload)
         store.set_status(ticket_id, TicketStatus.APPLIED.value)
     except Exception:  # noqa: BLE001 - registra FAILED e relança; não engole o erro
         logger.exception("falha ao aplicar chamado %s", ticket_id)
@@ -77,17 +89,10 @@ def notify_admins_task(ticket_id: str) -> None:
 def apply_ticket_task(ticket_id: str) -> None:
     settings = get_settings()
     maker = build_sync_sessionmaker(settings)
-    es: Elasticsearch = build_sync_es(settings)
+    es = build_sync_es(settings)
     try:
         with maker() as session:
-            # Elasticsearch real (kwargs-only, retorno ObjectApiResponse) atende
-            # estruturalmente o _EsClient em runtime; a variância dos stubs
-            # oficiais não bate 1:1 com o Protocol enxuto usado nos testes.
-            _apply_ticket(
-                SyncTicketStore(session),
-                es,  # type: ignore[arg-type]
-                settings.medications_index,
-                ticket_id,
-            )
+            meds = SyncMedicationRepository(es, settings.medications_index)
+            _apply_ticket(SyncTicketStore(session), meds, ticket_id)
     finally:
         es.close()
