@@ -1,3 +1,5 @@
+"""Schemas Pydantic para notificações (requests/responses)."""
+
 from datetime import datetime
 from uuid import UUID
 

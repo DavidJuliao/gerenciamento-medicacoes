@@ -1,9 +1,9 @@
 """Tests for repository protocols."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from app.domain import Medication, MedicationData, Role, User
+from app.domain import MedicationData, Role, User
 from app.repositories.protocols import MedicationRepository, UserRepository
 
 
@@ -15,7 +15,7 @@ class _FakeUserRepo:
         return None
 
     async def create(self, email: str, hashed_password: str, role: Role) -> User:
-        return User(uuid4(), email, hashed_password, role, True, datetime.now(timezone.utc))
+        return User(uuid4(), email, hashed_password, role, True, datetime.now(UTC))
 
     async def list_all(self) -> list[User]:
         return []

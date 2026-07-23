@@ -16,7 +16,9 @@ def test_settings_read_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.medications_index == "medications"
 
 
-def test_settings_missing_required_field_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_settings_missing_required_field_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("JWT_SECRET", raising=False)
 

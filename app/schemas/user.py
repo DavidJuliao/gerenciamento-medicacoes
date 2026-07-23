@@ -1,3 +1,5 @@
+"""Schemas Pydantic para usuários (requests/responses)."""
+
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr

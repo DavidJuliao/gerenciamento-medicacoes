@@ -1,3 +1,5 @@
+"""Schemas Pydantic para medicamentos (requests/responses)."""
+
 from datetime import datetime
 from typing import Literal
 from uuid import UUID

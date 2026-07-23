@@ -1,6 +1,6 @@
 """Repositórios in-memory que implementam os Protocols, para testes unitários."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from app.domain import (
@@ -17,7 +17,7 @@ from app.domain import (
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class FakeUserRepository:

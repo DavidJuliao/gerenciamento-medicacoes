@@ -1,3 +1,5 @@
+"""Schemas Pydantic de autenticação (requests/responses)."""
+
 from pydantic import BaseModel, EmailStr, Field
 
 
