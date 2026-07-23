@@ -151,7 +151,11 @@ async def get_current_user(
         payload = decode_access_token(credentials.credentials, settings)
     except jwt.InvalidTokenError as exc:
         raise AuthError("token inválido") from exc
-    user = await users.get_by_id(UUID(payload.sub))
+    try:
+        user_id = UUID(payload.sub)
+    except ValueError as exc:
+        raise AuthError("token inválido") from exc
+    user = await users.get_by_id(user_id)
     if user is None or not user.is_active:
         raise AuthError("usuário inválido")
     return user
