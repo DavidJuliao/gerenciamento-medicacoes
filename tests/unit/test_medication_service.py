@@ -77,3 +77,71 @@ async def test_viewer_update_missing_medication_raises_before_ticket() -> None:
     with pytest.raises(NotFoundError):
         await service.update("inexistente", _data(), _user(Role.VIEWER))
     assert await tickets.list_all() == []
+
+
+@pytest.mark.parametrize("role", [Role.ADMIN, Role.EDITOR])
+async def test_update_applies_directly_for_writer_roles(
+    role: Role, service: MedicationService
+) -> None:
+    # Seed a medication first
+    seed_outcome = await service.create(_data(), _user(Role.ADMIN))
+    med_id = seed_outcome.applied.id  # type: ignore[union-attr]
+
+    # Update as the parametrized role
+    updated_data = MedicationData(
+        "Paracetamol", "analgésico forte", "Lab Y", "paracetamol"
+    )
+    outcome = await service.update(med_id, updated_data, _user(role))
+
+    assert outcome.applied is not None
+    assert outcome.applied.nome == "Paracetamol"
+    assert outcome.ticket_id is None
+
+
+@pytest.mark.parametrize("role", [Role.ADMIN, Role.EDITOR])
+async def test_delete_applies_directly_for_writer_roles(
+    role: Role, service: MedicationService
+) -> None:
+    # Seed a medication first
+    seed_outcome = await service.create(_data(), _user(Role.ADMIN))
+    med_id = seed_outcome.applied.id  # type: ignore[union-attr]
+
+    # Delete as the parametrized role
+    outcome = await service.delete(med_id, _user(role))
+
+    assert outcome.applied is None
+    assert outcome.ticket_id is None
+    # Verify the medication is gone from the repo
+    assert await service._medications.get(med_id) is None
+
+
+async def test_viewer_delete_opens_ticket() -> None:
+    from app.domain import TicketAction
+
+    dispatcher = FakeDispatcher()
+    tickets = FakeTicketRepository()
+    service = MedicationService(FakeMedicationRepository(), tickets, dispatcher)
+
+    # Seed a medication first
+    seed_outcome = await service.create(_data(), _user(Role.ADMIN))
+    med_id = seed_outcome.applied.id  # type: ignore[union-attr]
+
+    # Delete as VIEWER
+    outcome = await service.delete(med_id, _user(Role.VIEWER))
+
+    assert outcome.ticket_id is not None
+    assert outcome.applied is None
+    assert outcome.ticket_id in dispatcher.notified
+    ticket = await tickets.get(outcome.ticket_id)
+    assert ticket is not None
+    assert ticket.action == TicketAction.DELETE
+    assert ticket.status == TicketStatus.PENDING
+
+
+async def test_viewer_delete_missing_medication_raises_before_ticket() -> None:
+    tickets = FakeTicketRepository()
+    service = MedicationService(FakeMedicationRepository(), tickets, FakeDispatcher())
+
+    with pytest.raises(NotFoundError):
+        await service.delete("inexistente", _user(Role.VIEWER))
+    assert await tickets.list_all() == []
