@@ -96,8 +96,8 @@ def get_medication_repo(es: EsDep, settings: SettingsDep) -> MedicationRepositor
     return EsMedicationRepository(es, settings.medications_index)
 
 
-def get_dispatcher() -> TaskDispatcher:
-    return CeleryTaskDispatcher()
+def get_dispatcher(session: SessionDep) -> TaskDispatcher:
+    return CeleryTaskDispatcher(session)
 
 
 def get_auth_service(
