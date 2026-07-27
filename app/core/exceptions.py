@@ -14,6 +14,10 @@ class DomainError(Exception):
         self.detail = detail
 
 
+class ValidationError(DomainError):
+    status_code = 400
+
+
 class AuthError(DomainError):
     status_code = 401
 

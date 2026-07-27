@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import NotFoundError, ValidationError
 from app.domain import MedicationData, Role, TicketStatus, User
 from app.services.medication_service import MedicationService
 from tests.fakes import (
@@ -61,6 +61,18 @@ async def test_viewer_ticket_is_pending() -> None:
     ticket = await tickets.get(outcome.ticket_id)  # type: ignore[arg-type]
     assert ticket is not None
     assert ticket.status == TicketStatus.PENDING
+
+
+async def test_search_beyond_max_window_raises(service: MedicationService) -> None:
+    """#5: offset+limit acima de max_result_window deve virar erro de
+    validação (400), não um 500 do Elasticsearch."""
+    with pytest.raises(ValidationError):
+        await service.search(None, 10000, 20)
+
+
+async def test_search_at_max_window_is_allowed(service: MedicationService) -> None:
+    result = await service.search(None, 9980, 20)  # offset+limit == 10000
+    assert result == []
 
 
 async def test_update_missing_medication_raises_not_found(

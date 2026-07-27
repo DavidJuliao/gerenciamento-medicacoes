@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from typing import TypedDict
 from uuid import UUID
 
 
@@ -38,6 +39,19 @@ class User:
 
 @dataclass(frozen=True)
 class MedicationData:
+    nome: str
+    descricao: str
+    laboratorio: str
+    composicao: str
+
+
+class MedicationPayload(TypedDict):
+    """Forma serializável dos campos de um medicamento.
+
+    Fonte única do conjunto de campos usado no payload de chamados e nos
+    documentos do Elasticsearch.
+    """
+
     nome: str
     descricao: str
     laboratorio: str

@@ -52,10 +52,20 @@ def create_access_token(subject: str, role: str, settings: Settings) -> str:
 def decode_access_token(token: str, settings: Settings) -> TokenPayload:
     """Decodifica e valida um access token.
 
+    Exige as claims ``sub`` e ``role``; sua ausência num token assinado
+    válido gera ``jwt.MissingRequiredClaimError`` (subclasse de
+    ``InvalidTokenError``), em vez de ``KeyError``.
+
     Raises:
-        jwt.InvalidTokenError: Se o token for inválido ou expirado.
+        jwt.InvalidTokenError: Se o token for inválido, expirado ou não
+            trouxer as claims obrigatórias.
     """
-    data = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+    data = jwt.decode(
+        token,
+        settings.jwt_secret,
+        algorithms=[settings.jwt_algorithm],
+        options={"require": ["sub", "role"]},
+    )
     return TokenPayload(sub=str(data["sub"]), role=str(data["role"]))
 
 

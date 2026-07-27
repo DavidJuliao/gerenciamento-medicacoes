@@ -1,6 +1,7 @@
 """Tasks Celery de notificação e aplicação de chamados."""
 
 import logging
+from collections.abc import Mapping
 from typing import Protocol, cast
 
 from app.core.config import get_settings
@@ -23,14 +24,15 @@ class _TicketStore(Protocol):
         self, recipient_id: str, ticket_id: str, message: str
     ) -> None: ...
     def set_status(self, ticket_id: str, status: str) -> None: ...
+    def set_medication_id(self, ticket_id: str, medication_id: str) -> None: ...
 
 
 class _MedicationWriter(Protocol):
     def create(
-        self, medication_id: str, payload: dict[str, object]
+        self, medication_id: str, payload: Mapping[str, object]
     ) -> dict[str, object]: ...
     def update(
-        self, medication_id: str, payload: dict[str, object]
+        self, medication_id: str, payload: Mapping[str, object]
     ) -> dict[str, object]: ...
     def delete(self, medication_id: str) -> None: ...
 
@@ -59,15 +61,26 @@ def _apply_ticket(
     if ticket is None:
         logger.warning("chamado %s não encontrado ao aplicar", ticket_id)
         return
+    if ticket["status"] != TicketStatus.APPROVED.value:
+        logger.warning(
+            "chamado %s não está APPROVED (status=%s); aplicação ignorada",
+            ticket_id,
+            ticket["status"],
+        )
+        return
     try:
         action = TicketAction(str(ticket["action"]))
         if action == TicketAction.DELETE:
             meds.delete(str(ticket["medication_id"]))
         else:
             doc_id = str(ticket["medication_id"] or ticket_id)
-            payload = cast("dict[str, object]", ticket["payload"])
+            payload = cast("Mapping[str, object]", ticket["payload"])
             if action == TicketAction.CREATE:
                 meds.create(doc_id, payload)
+                if ticket["medication_id"] is None:
+                    # Correlaciona o medicamento criado com o chamado, senão
+                    # ele fica inacessível por id (indexado sob o id do ticket).
+                    store.set_medication_id(ticket_id, doc_id)
             else:
                 meds.update(doc_id, payload)
         store.set_status(ticket_id, TicketStatus.APPLIED.value)

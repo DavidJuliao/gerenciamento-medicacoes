@@ -1,5 +1,6 @@
 """Repositório de chamados sobre Postgres."""
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -33,13 +34,13 @@ class PgTicketRepository:
         self,
         action: TicketAction,
         medication_id: str | None,
-        payload: dict[str, object],
+        payload: Mapping[str, object],
         requested_by: UUID,
     ) -> Ticket:
         row = TicketModel(
             action=action,
             medication_id=medication_id,
-            payload=payload,
+            payload=dict(payload),
             requested_by=requested_by,
         )
         self._session.add(row)

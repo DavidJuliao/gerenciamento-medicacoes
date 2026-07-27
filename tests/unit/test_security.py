@@ -47,6 +47,26 @@ def test_decode_rejects_tampered_token(settings: Settings) -> None:
         decode_access_token(token + "x", settings)
 
 
+def test_decode_rejects_token_missing_role(settings: Settings) -> None:
+    """#4: token validamente assinado mas sem a claim 'role' deve virar
+    InvalidTokenError (→ 401), não KeyError (→ 500)."""
+    token = jwt.encode(
+        {"sub": "user-1"}, settings.jwt_secret, algorithm=settings.jwt_algorithm
+    )
+
+    with pytest.raises(jwt.InvalidTokenError):
+        decode_access_token(token, settings)
+
+
+def test_decode_rejects_token_missing_sub(settings: Settings) -> None:
+    token = jwt.encode(
+        {"role": "ADMIN"}, settings.jwt_secret, algorithm=settings.jwt_algorithm
+    )
+
+    with pytest.raises(jwt.InvalidTokenError):
+        decode_access_token(token, settings)
+
+
 def test_refresh_token_is_random_and_hash_is_stable() -> None:
     raw = generate_refresh_token()
 

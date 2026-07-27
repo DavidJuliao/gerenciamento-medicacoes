@@ -55,6 +55,14 @@ def test_admin_create_applies_directly(client_as) -> None:
     assert response.json()["medication"]["nome"] == "Paracetamol"
 
 
+def test_deep_pagination_returns_400_not_500(client_as) -> None:
+    client = client_as(Role.VIEWER)
+
+    response = client.get("/medications", params={"offset": 10000, "limit": 20})
+
+    assert response.status_code == 400
+
+
 def test_list_medications_returns_created_items(client_as) -> None:
     client = client_as(Role.EDITOR)
     client.post(

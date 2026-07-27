@@ -1,5 +1,6 @@
 """Repositórios in-memory que implementam os Protocols, para testes unitários."""
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -121,11 +122,11 @@ class FakeTicketRepository:
         self,
         action: TicketAction,
         medication_id: str | None,
-        payload: dict[str, object],
+        payload: Mapping[str, object],
         requested_by: UUID,
     ) -> Ticket:
         ticket = Ticket(
-            uuid4(), action, medication_id, payload, TicketStatus.PENDING,
+            uuid4(), action, medication_id, dict(payload), TicketStatus.PENDING,
             requested_by, None, None, _now(), None,
         )
         self.tickets[ticket.id] = ticket

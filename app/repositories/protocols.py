@@ -1,5 +1,6 @@
 """Interfaces (Protocol) dos repositórios de persistência."""
 
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
@@ -49,7 +50,7 @@ class TicketRepository(Protocol):
         self,
         action: TicketAction,
         medication_id: str | None,
-        payload: dict[str, object],
+        payload: Mapping[str, object],
         requested_by: UUID,
     ) -> Ticket: ...
     async def get(self, ticket_id: UUID) -> Ticket | None: ...

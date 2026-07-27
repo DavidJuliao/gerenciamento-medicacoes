@@ -1,5 +1,6 @@
 """Acesso síncrono a Postgres/Elasticsearch para o worker Celery."""
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -9,12 +10,12 @@ from sqlalchemy import create_engine, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
-from app.domain import Role
+from app.domain import MedicationPayload, Role
 from app.models.notification import NotificationModel
 from app.models.ticket import TicketModel
 from app.models.user import UserModel
 
-_MEDICATION_FIELDS = ("nome", "descricao", "laboratorio", "composicao")
+_MEDICATION_FIELDS = tuple(MedicationPayload.__annotations__)
 
 
 def build_sync_sessionmaker(settings: Settings) -> sessionmaker[Session]:
@@ -48,7 +49,7 @@ class SyncMedicationRepository:
         return dict(resp["_source"])
 
     def create(
-        self, medication_id: str, payload: dict[str, Any]
+        self, medication_id: str, payload: Mapping[str, object]
     ) -> dict[str, Any]:
         """Indexa um documento novo com ``created_at``/``updated_at`` = agora."""
         now = datetime.now(UTC).isoformat()
@@ -61,7 +62,7 @@ class SyncMedicationRepository:
         return document
 
     def update(
-        self, medication_id: str, payload: dict[str, Any]
+        self, medication_id: str, payload: Mapping[str, object]
     ) -> dict[str, Any]:
         """Reindexa preservando ``created_at`` e atualizando ``updated_at``."""
         existing = self.get(medication_id)
@@ -124,5 +125,13 @@ class SyncTicketStore:
             update(TicketModel)
             .where(TicketModel.id == ticket_id)
             .values(status=status)
+        )
+        self._session.commit()
+
+    def set_medication_id(self, ticket_id: str, medication_id: str) -> None:
+        self._session.execute(
+            update(TicketModel)
+            .where(TicketModel.id == ticket_id)
+            .values(medication_id=medication_id)
         )
         self._session.commit()

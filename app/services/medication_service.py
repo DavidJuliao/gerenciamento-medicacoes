@@ -1,13 +1,15 @@
 """Regra de negócio de medicamentos, incluindo a decisão de escrita por papel."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
 
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import NotFoundError, ValidationError
 from app.domain import (
     Medication,
     MedicationData,
+    MedicationPayload,
     Role,
     TicketAction,
     User,
@@ -27,6 +29,10 @@ class WriteOutcome:
 
 
 _DIRECT_WRITE_ROLES = {Role.ADMIN, Role.EDITOR}
+
+# Limite padrão de ``index.max_result_window`` do Elasticsearch. Paginar além
+# de ``from + size`` = 10000 faz o ES lançar erro; barramos antes com um 400.
+_MAX_RESULT_WINDOW = 10000
 
 
 class MedicationService:
@@ -54,7 +60,17 @@ class MedicationService:
     async def search(
         self, query: str | None, offset: int, limit: int
     ) -> list[Medication]:
-        """Busca medicamentos com paginação."""
+        """Busca medicamentos com paginação.
+
+        Raises:
+            ValidationError: Se ``offset + limit`` ultrapassar o
+                ``max_result_window`` do Elasticsearch.
+        """
+        if offset + limit > _MAX_RESULT_WINDOW:
+            raise ValidationError(
+                "paginação além do limite: offset + limit não pode exceder "
+                f"{_MAX_RESULT_WINDOW}"
+            )
         return await self._medications.search(query, offset, limit)
 
     async def create(self, data: MedicationData, actor: User) -> WriteOutcome:
@@ -92,7 +108,7 @@ class MedicationService:
         self,
         action: TicketAction,
         medication_id: str | None,
-        payload: dict[str, object],
+        payload: Mapping[str, object],
         actor: User,
     ) -> WriteOutcome:
         ticket = await self._tickets.create(action, medication_id, payload, actor.id)
@@ -100,7 +116,7 @@ class MedicationService:
         return WriteOutcome(applied=None, ticket_id=ticket.id)
 
 
-def _payload(data: MedicationData) -> dict[str, object]:
+def _payload(data: MedicationData) -> MedicationPayload:
     return {
         "nome": data.nome,
         "descricao": data.descricao,
