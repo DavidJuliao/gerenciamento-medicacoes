@@ -58,6 +58,11 @@ class MedicationPayload(TypedDict):
     composicao: str
 
 
+# Fonte única dos nomes de campo de um medicamento (derivada do TypedDict).
+# Usada para montar documentos/payloads sem reescrever a lista à mão.
+MEDICATION_FIELDS: tuple[str, ...] = tuple(MedicationPayload.__annotations__)
+
+
 @dataclass(frozen=True)
 class Medication:
     id: str

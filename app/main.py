@@ -6,20 +6,21 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.core.config import get_settings
+from app.core.dependencies import close_es_client, get_es_client
 from app.core.exceptions import register_exception_handlers
-from app.db.elasticsearch import create_es_client, ensure_index
+from app.db.elasticsearch import ensure_index
 from app.routers import auth, medications, notifications, tickets, users
 
 
 @asynccontextmanager
 async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
-    client = create_es_client(settings)
+    client = get_es_client()
+    await ensure_index(client, settings.medications_index)
     try:
-        await ensure_index(client, settings.medications_index)
+        yield
     finally:
-        await client.close()
-    yield
+        await close_es_client()
 
 
 def create_app() -> FastAPI:

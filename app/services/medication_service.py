@@ -1,6 +1,6 @@
 """Regra de negócio de medicamentos, incluindo a decisão de escrita por papel."""
 
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
@@ -75,11 +75,12 @@ class MedicationService:
 
     async def create(self, data: MedicationData, actor: User) -> WriteOutcome:
         """Cria um medicamento diretamente ou abre chamado, conforme o papel."""
-        if actor.role in _DIRECT_WRITE_ROLES:
-            med = await self._medications.create(data)
-            return WriteOutcome(applied=med, ticket_id=None)
-        return await self._open_ticket(
-            TicketAction.CREATE, None, _payload(data), actor
+        return await self._write(
+            actor,
+            TicketAction.CREATE,
+            None,
+            _payload(data),
+            lambda: self._medications.create(data),
         )
 
     async def update(
@@ -87,22 +88,45 @@ class MedicationService:
     ) -> WriteOutcome:
         """Edita um medicamento diretamente ou abre chamado, conforme o papel."""
         await self.get(medication_id)  # garante existência (NotFoundError)
-        if actor.role in _DIRECT_WRITE_ROLES:
-            med = await self._medications.update(medication_id, data)
-            return WriteOutcome(applied=med, ticket_id=None)
-        return await self._open_ticket(
-            TicketAction.UPDATE, medication_id, _payload(data), actor
+        return await self._write(
+            actor,
+            TicketAction.UPDATE,
+            medication_id,
+            _payload(data),
+            lambda: self._medications.update(medication_id, data),
         )
 
     async def delete(self, medication_id: str, actor: User) -> WriteOutcome:
         """Remove um medicamento diretamente ou abre chamado, conforme o papel."""
         await self.get(medication_id)
-        if actor.role in _DIRECT_WRITE_ROLES:
-            await self._medications.delete(medication_id)
-            return WriteOutcome(applied=None, ticket_id=None)
-        return await self._open_ticket(
-            TicketAction.DELETE, medication_id, {}, actor
+        return await self._write(
+            actor,
+            TicketAction.DELETE,
+            medication_id,
+            {},
+            lambda: self._delete_returning_none(medication_id),
         )
+
+    async def _delete_returning_none(self, medication_id: str) -> Medication | None:
+        await self._medications.delete(medication_id)
+        return None
+
+    async def _write(
+        self,
+        actor: User,
+        action: TicketAction,
+        medication_id: str | None,
+        payload: Mapping[str, object],
+        direct: Callable[[], Awaitable[Medication | None]],
+    ) -> WriteOutcome:
+        """Aplica direto (ADMIN/EDITOR) ou abre chamado (demais papéis).
+
+        Concentra num só lugar a regra de roteamento de escrita antes
+        duplicada em create/update/delete.
+        """
+        if actor.role in _DIRECT_WRITE_ROLES:
+            return WriteOutcome(applied=await direct(), ticket_id=None)
+        return await self._open_ticket(action, medication_id, payload, actor)
 
     async def _open_ticket(
         self,

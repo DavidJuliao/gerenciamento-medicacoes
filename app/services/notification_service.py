@@ -30,10 +30,10 @@ class NotificationService:
             The updated Notification object.
 
         Raises:
-            PermissionDeniedError: Se a notificação não pertencer ao recipient_id.
+            PermissionDeniedError: Se a notificação não existir ou não
+                pertencer ao recipient_id.
         """
-        owned = await self._notifications.list_for_recipient(recipient_id)
-        target = next((n for n in owned if n.id == notification_id), None)
-        if target is None:
+        updated = await self._notifications.mark_read(notification_id, recipient_id)
+        if updated is None:
             raise PermissionDeniedError("notificação inacessível")
-        return await self._notifications.mark_read(notification_id)
+        return updated

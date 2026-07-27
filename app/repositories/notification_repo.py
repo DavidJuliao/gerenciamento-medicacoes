@@ -42,10 +42,17 @@ class PgNotificationRepository:
         )
         return [_to_domain(r) for r in rows]
 
-    async def mark_read(self, notification_id: UUID) -> Notification:
+    async def mark_read(
+        self, notification_id: UUID, recipient_id: UUID
+    ) -> Notification | None:
+        """Marca como lida verificando a posse numa única busca por id.
+
+        Retorna ``None`` se a notificação não existir ou não pertencer ao
+        ``recipient_id``.
+        """
         row = await self._session.get(NotificationModel, notification_id)
-        if row is None:
-            raise KeyError(notification_id)
+        if row is None or row.recipient_id != recipient_id:
+            return None
         row.is_read = True
         await self._session.flush()
         return _to_domain(row)

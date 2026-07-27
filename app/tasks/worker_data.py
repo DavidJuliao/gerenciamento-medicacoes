@@ -10,12 +10,10 @@ from sqlalchemy import create_engine, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
-from app.domain import MedicationPayload, Role
+from app.domain import MEDICATION_FIELDS, Role
 from app.models.notification import NotificationModel
 from app.models.ticket import TicketModel
 from app.models.user import UserModel
-
-_MEDICATION_FIELDS = tuple(MedicationPayload.__annotations__)
 
 
 def build_sync_sessionmaker(settings: Settings) -> sessionmaker[Session]:
@@ -54,7 +52,7 @@ class SyncMedicationRepository:
         """Indexa um documento novo com ``created_at``/``updated_at`` = agora."""
         now = datetime.now(UTC).isoformat()
         document: dict[str, Any] = {
-            field: payload[field] for field in _MEDICATION_FIELDS
+            field: payload[field] for field in MEDICATION_FIELDS
         }
         document["created_at"] = now
         document["updated_at"] = now
@@ -64,17 +62,20 @@ class SyncMedicationRepository:
     def update(
         self, medication_id: str, payload: Mapping[str, object]
     ) -> dict[str, Any]:
-        """Reindexa preservando ``created_at`` e atualizando ``updated_at``."""
+        """Reindexa preservando ``created_at`` e atualizando ``updated_at``.
+
+        Raises:
+            KeyError: Se o documento não existir — mesmo contrato de
+                ``EsMedicationRepository.update``, para não recriar (ressuscitar)
+                um medicamento removido concorrentemente.
+        """
         existing = self.get(medication_id)
-        created_at = (
-            existing["created_at"]
-            if existing is not None
-            else datetime.now(UTC).isoformat()
-        )
+        if existing is None:
+            raise KeyError(medication_id)
         document: dict[str, Any] = {
-            field: payload[field] for field in _MEDICATION_FIELDS
+            field: payload[field] for field in MEDICATION_FIELDS
         }
-        document["created_at"] = created_at
+        document["created_at"] = existing["created_at"]
         document["updated_at"] = datetime.now(UTC).isoformat()
         self._client.index(index=self._index, id=medication_id, document=document)
         return document

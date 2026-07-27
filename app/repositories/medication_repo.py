@@ -7,7 +7,7 @@ from uuid import uuid4
 from elasticsearch import AsyncElasticsearch
 from elasticsearch import NotFoundError as EsNotFound
 
-from app.domain import Medication, MedicationData
+from app.domain import MEDICATION_FIELDS, Medication, MedicationData
 
 
 def _to_domain(doc_id: str, source: dict[str, Any]) -> Medication:
@@ -48,14 +48,11 @@ class EsMedicationRepository:
     async def create(self, data: MedicationData) -> Medication:
         now = datetime.now(UTC)
         med_id = str(uuid4())
-        source = {
-            "nome": data.nome,
-            "descricao": data.descricao,
-            "laboratorio": data.laboratorio,
-            "composicao": data.composicao,
-            "created_at": now.isoformat(),
-            "updated_at": now.isoformat(),
+        source: dict[str, Any] = {
+            field: getattr(data, field) for field in MEDICATION_FIELDS
         }
+        source["created_at"] = now.isoformat()
+        source["updated_at"] = now.isoformat()
         await self._client.index(index=self._index, id=med_id, document=source)
         return _to_domain(med_id, source)
 
@@ -64,14 +61,11 @@ class EsMedicationRepository:
         if existing is None:
             raise KeyError(medication_id)
         now = datetime.now(UTC)
-        source = {
-            "nome": data.nome,
-            "descricao": data.descricao,
-            "laboratorio": data.laboratorio,
-            "composicao": data.composicao,
-            "created_at": existing.created_at.isoformat(),
-            "updated_at": now.isoformat(),
+        source: dict[str, Any] = {
+            field: getattr(data, field) for field in MEDICATION_FIELDS
         }
+        source["created_at"] = existing.created_at.isoformat()
+        source["updated_at"] = now.isoformat()
         await self._client.index(index=self._index, id=medication_id, document=source)
         return _to_domain(medication_id, source)
 

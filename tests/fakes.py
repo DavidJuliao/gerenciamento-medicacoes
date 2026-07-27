@@ -172,8 +172,12 @@ class FakeNotificationRepository:
     async def list_for_recipient(self, recipient_id: UUID) -> list[Notification]:
         return [n for n in self.items.values() if n.recipient_id == recipient_id]
 
-    async def mark_read(self, notification_id: UUID) -> Notification:
-        n = self.items[notification_id]
+    async def mark_read(
+        self, notification_id: UUID, recipient_id: UUID
+    ) -> Notification | None:
+        n = self.items.get(notification_id)
+        if n is None or n.recipient_id != recipient_id:
+            return None
         updated = Notification(
             n.id, n.recipient_id, n.ticket_id, n.message, True, n.created_at
         )

@@ -49,6 +49,17 @@ def _sessionmaker() -> async_sessionmaker[AsyncSession]:
     return create_sessionmaker(create_engine(_settings()))
 
 
+@lru_cache
+def _es_client() -> AsyncElasticsearch:
+    return create_es_client(_settings())
+
+
+async def close_es_client() -> None:
+    """Fecha o cliente ES cacheado (chamar no shutdown da aplicação)."""
+    await _es_client().close()
+    _es_client.cache_clear()
+
+
 def get_settings_dep() -> Settings:
     return _settings()
 
@@ -63,12 +74,9 @@ async def get_session() -> AsyncIterator[AsyncSession]:
             raise
 
 
-async def get_es_client() -> AsyncIterator[AsyncElasticsearch]:
-    client = create_es_client(_settings())
-    try:
-        yield client
-    finally:
-        await client.close()
+def get_es_client() -> AsyncElasticsearch:
+    """Retorna o cliente ES cacheado (singleton reutilizado entre requisições)."""
+    return _es_client()
 
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]

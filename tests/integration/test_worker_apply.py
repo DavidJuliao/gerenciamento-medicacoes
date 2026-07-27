@@ -41,6 +41,9 @@ class _FakeTicketStore:
     def set_status(self, ticket_id: str, status: str) -> None:
         self.status_updates.append(status)
 
+    def set_medication_id(self, ticket_id: str, medication_id: str) -> None:
+        return None
+
 
 @pytest_asyncio.fixture
 async def async_client() -> AsyncElasticsearch:
