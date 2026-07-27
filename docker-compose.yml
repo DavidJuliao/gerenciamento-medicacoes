@@ -1,0 +1,18 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: meds
+      POSTGRES_PASSWORD: meds
+      POSTGRES_DB: meds
+    ports: ["5432:5432"]
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.13.4
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+    ports: ["9200:9200"]
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
